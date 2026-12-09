@@ -150,6 +150,12 @@ class Bridge:
     def command(self, line, timeout=5.0, payload=b""):
         """1 行のコマンドを送り、1 行の JSON の応答を返す。payload は改行の直後に続けて送る生データ (spib 用)"""
         data = (line + "\n").encode() + payload
+        # ブリッジ (TinyUSB) は 512 バイト (CFG_TUD_CDC_EP_BUFSIZE) ずつ受け取り、512 バイトたまるか短いパケットが来るまで渡さない。
+        # Linux の cdc_acm は 64 バイトの倍数の書き込みのあとに長さ 0 のパケットを送らないので、合計が 64 の倍数 (512 の倍数でない) だと
+        # 最後の数パケットがブリッジに届かず、stream などが「timeout waiting for data」になる (macOS では起きない)。
+        # 行の終わりに空白を 1 つ足して 64 の倍数を避ける (ブリッジは空白で区切るので、行末の空白は意味を変えない)
+        if len(data) % 64 == 0:
+            data = (line + " \n").encode() + payload
         while data:
             n = os.write(self.fd, data)
             data = data[n:]
